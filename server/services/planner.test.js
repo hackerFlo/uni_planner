@@ -15,7 +15,8 @@ test.beforeEach(() => {
     CREATE TABLE todos(id INTEGER PRIMARY KEY,user_id INTEGER,list_id INTEGER,title TEXT,description TEXT DEFAULT '',
       approx_time TEXT,day_assigned TEXT,planner_order INTEGER,completed INTEGER DEFAULT 0,archived INTEGER DEFAULT 0,
       recurrence_interval_days INTEGER,recurrence_pattern TEXT,recurrence_parent_id INTEGER,completed_at TEXT,
-      created_at TEXT DEFAULT '2026-09-01',updated_at TEXT,agent_activity_at TEXT,agent_activity_action TEXT);
+      created_at TEXT DEFAULT '2026-09-01',updated_at TEXT,agent_activity_at TEXT,agent_activity_action TEXT,agent_activity_avatar_key TEXT);
+    CREATE TABLE agent_avatars(user_id INTEGER,avatar_key TEXT,version TEXT);
     CREATE TABLE day_dividers(id INTEGER PRIMARY KEY,user_id INTEGER,date TEXT,planner_order INTEGER);
     INSERT INTO todos(id,user_id,list_id,title,day_assigned,planner_order) VALUES
       (1,1,1,'First','${MON}',0),(2,1,1,'Second','${MON}',NULL),(3,1,1,'Destination','${TUE}',4),

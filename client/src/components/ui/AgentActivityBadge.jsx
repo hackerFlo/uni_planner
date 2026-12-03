@@ -1,13 +1,21 @@
 import { useState } from 'react';
 import { usePreferences } from '../../context/PreferencesContext';
-import { formatAgentActivityLabel } from '../../utils/agentActivity';
+import { agentAvatarSource, formatAgentActivityLabel } from '../../utils/agentActivity';
 import AgentActivityIcon from './AgentActivityIcon';
 import Tooltip from './Tooltip';
+
+function MarkerIcon({ src, variant }) {
+  const [failed, setFailed] = useState(false);
+  return src && !failed
+    ? <img src={src} alt="" draggable={false} onError={() => setFailed(true)} className="w-full h-full rounded-full object-cover" />
+    : <AgentActivityIcon variant={variant} />;
+}
 
 export default function AgentActivityBadge({ todo, onDismissAgentActivity, isGhost = false }) {
   const [pending, setPending] = useState(false);
   const { preferences } = usePreferences();
   const icon = preferences.agentActivityIcon;
+  const avatarSrc = agentAvatarSource(todo.agent_activity_avatar);
   const label = formatAgentActivityLabel(todo.agent_activity_at, todo.agent_activity_action, { dayAssigned: todo.day_assigned });
   if (!label || isGhost) return null;
 
@@ -38,7 +46,7 @@ export default function AgentActivityBadge({ todo, onDismissAgentActivity, isGho
         aria-busy={pending || undefined}
         className={`${baseClass} ${colorClass}`}
       >
-        <AgentActivityIcon variant={icon} />
+        <MarkerIcon key={avatarSrc} src={avatarSrc} variant={icon} />
       </button>
     </Tooltip>
   );

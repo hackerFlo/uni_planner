@@ -18,10 +18,13 @@ const key = item => `${item.kind}:${item.id}`;
 const itemDay = item => item.kind === 'divider' ? item.date : item.day_assigned;
 
 function ownedTask(db, userId, id) {
-  const row = db.prepare(`SELECT t.* FROM todos t JOIN lists l ON l.id=t.list_id AND l.user_id=t.user_id
+  const row = db.prepare(`SELECT t.*, a.avatar_key || '/' || a.version AS agent_activity_avatar
+    FROM todos t JOIN lists l ON l.id=t.list_id AND l.user_id=t.user_id
+    LEFT JOIN agent_avatars a ON a.user_id=t.user_id AND a.avatar_key=t.agent_activity_avatar_key
+      AND t.agent_activity_action IS NOT NULL
     WHERE t.id=? AND t.user_id=? AND t.completed=0 AND t.archived=0`).get(id, userId);
   if (!row) throw new DomainError('NOT_FOUND', 'Task not found', 404);
-  const { user_id: _userId, ...task } = row;
+  const { user_id: _userId, agent_activity_avatar_key: _avatarKey, ...task } = row;
   return { kind: 'task', ...task };
 }
 
@@ -78,9 +81,11 @@ function setDay(db, dividers, context, item, day) {
       ? { at: new Date().toISOString(), action: 'moved' } : null;
     db.prepare(`UPDATE todos SET day_assigned=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now'),
       agent_activity_at=CASE WHEN ? THEN ? ELSE agent_activity_at END,
-      agent_activity_action=CASE WHEN ? THEN ? ELSE agent_activity_action END
+      agent_activity_action=CASE WHEN ? THEN ? ELSE agent_activity_action END,
+      agent_activity_avatar_key=CASE WHEN ? THEN ? ELSE agent_activity_avatar_key END
       WHERE id=? AND user_id=? AND completed=0 AND archived=0`)
-      .run(day, Number(marker !== null), marker?.at ?? null, Number(marker !== null), marker?.action ?? null, item.id, context.userId);
+      .run(day, Number(marker !== null), marker?.at ?? null, Number(marker !== null), marker?.action ?? null,
+        Number(marker !== null), context.agentAvatarKey ?? null, item.id, context.userId);
   }
 }
 
@@ -108,10 +113,10 @@ function copyItem(db, dividers, context, source, day) {
   }
   const result = db.prepare(`INSERT INTO todos(user_id,list_id,title,description,approx_time,day_assigned,
     completed,archived,recurrence_interval_days,recurrence_pattern,recurrence_parent_id,completed_at,
-    agent_activity_at,agent_activity_action)
-    VALUES(?,?,?,?,?,?,0,0,NULL,NULL,NULL,NULL,?,?)`).run(context.userId, source.list_id, source.title,
+    agent_activity_at,agent_activity_action,agent_activity_avatar_key)
+    VALUES(?,?,?,?,?,?,0,0,NULL,NULL,NULL,NULL,?,?,?)`).run(context.userId, source.list_id, source.title,
     source.description, source.approx_time, day, isAgentActor(context.actor) ? new Date().toISOString() : null,
-    isAgentActor(context.actor) ? 'created' : null);
+    isAgentActor(context.actor) ? 'created' : null, isAgentActor(context.actor) ? context.agentAvatarKey ?? null : null);
   return ownedTask(db, context.userId, result.lastInsertRowid);
 }
 

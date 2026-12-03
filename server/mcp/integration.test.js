@@ -330,6 +330,77 @@ test('agent badges survive MCP reads, website dismissal, and authorization chang
   assert.equal(db.prepare('SELECT agent_activity_action FROM todos WHERE id=?').get(third.id).agent_activity_action, 'created');
 });
 
+test('MCP agent avatars update existing badges, stay independent, and are served only to the owner', async t => {
+  const fixture = await setup(t);
+  fixture.config.writesEnabled = true;
+  links.enroll(fixture.alice.id, fixture.alice.identity, ['planner_read', 'planner_write']);
+  const client = await connect(t, fixture, fixture.alice);
+  const readonly = await connect(t, fixture, fixture.bob);
+  assert.ok(!(await readonly.listTools()).tools.some(tool => tool.name === 'set_agent_activity_avatar'));
+  const invoke = (name, args, retry = randomUUID(), version = currentVersion(fixture.alice)) =>
+    client.callTool({ name, arguments: { ...args, expectedVersion: version, idempotencyKey: retry } });
+  const imageA = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQ3GIEAAHpAQCaLE5ZAAAAAElFTkSuQmCC';
+  const imageB = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOQ874EAAHGATzKZyrIAAAAAElFTkSuQmCC';
+  const listId = db.prepare('SELECT id FROM lists WHERE user_id=? LIMIT 1').get(fixture.alice.id).id;
+  const register = (key, png) => invoke('set_agent_activity_avatar', { agentAvatarKey: key, pngBase64: png });
+  const create = (title, key) => invoke('create_task', { title, list_id: listId, ...(key ? { agentAvatarKey: key } : {}) });
+  const get = async (id) => (await client.callTool({ name: 'get_task', arguments: { id } })).structuredContent.task;
+
+  assert.equal((await register('remote', 'https://example.com/avatar.png')).isError, true);
+  assert.equal((await register('bad/image', imageA)).isError, true);
+  const huge = Buffer.from(imageA, 'base64');
+  huge.writeUInt32BE(257, 16);
+  assert.equal((await register('oversized', huge.toString('base64'))).isError, true);
+  assert.equal((await create('Unregistered', 'unknown')).isError, true);
+  const firstVersion = (await register('kermit', imageA)).structuredContent.data.version;
+  const secondVersion = (await register('other', imageB)).structuredContent.data.version;
+  const same = currentVersion(fixture.alice);
+  assert.deepEqual((await register('other', imageB)).structuredContent.resultVersion, same);
+  const a = (await create('First', 'kermit')).structuredContent.data.todo;
+  const b = (await create('Second', 'other')).structuredContent.data.todo;
+  const legacy = (await create('Default')).structuredContent.data.todo;
+  assert.equal(a.agent_activity_avatar, `kermit/${firstVersion}`);
+  assert.equal(b.agent_activity_avatar, `other/${secondVersion}`);
+  assert.equal(legacy.agent_activity_avatar, null);
+
+  const changed = (await register('kermit', imageB)).structuredContent.data.version;
+  assert.notEqual(changed, firstVersion);
+  assert.equal((await get(a.id)).agent_activity_avatar, `kermit/${changed}`);
+  assert.equal((await get(b.id)).agent_activity_avatar, `other/${secondVersion}`);
+  const web = await webAction(fixture, fixture.alice, 'GET', '/api/todos', undefined, currentVersion(fixture.alice));
+  assert.equal(web.body.todos.find(todo => todo.id === a.id).agent_activity_avatar, `kermit/${changed}`);
+  function icon(user, key, version) {
+    return new Promise((resolve, reject) => {
+      http.get(`${fixture.base}/api/todos/agent-avatars/${key}/${version}`, { headers: {
+        Host: new URL(fixture.config.webOrigin).host,
+        ...(user ? { Cookie: `${SESSION_COOKIE_NAME}=${user.cookie}` } : {}),
+      } }, res => {
+        const chunks = [];
+        res.on('data', chunk => chunks.push(chunk));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+      }).on('error', reject);
+    });
+  }
+  const image = await icon(fixture.alice, 'kermit', changed);
+  assert.equal(image.status, 200);
+  assert.match(image.headers['content-type'], /^image\/png/);
+  assert.equal(image.headers['x-content-type-options'], 'nosniff');
+  assert.match(image.headers['cache-control'], /no-store/);
+  assert.equal(image.body.toString('base64'), imageB);
+  assert.equal((await icon(fixture.bob, 'kermit', changed)).status, 404);
+  assert.equal((await icon(null, 'kermit', changed)).status, 401);
+  assert.equal((await icon(fixture.alice, 'kermit', firstVersion)).status, 404);
+
+  const placement = { item: { kind: 'task', id: a.id }, day: '2050-01-03', index: 0 };
+  const moved = (await invoke('move_planner_item', { ...placement, agentAvatarKey: 'other' })).structuredContent.data.item;
+  assert.equal(moved.agent_activity_avatar, `other/${secondVersion}`);
+  const copied = (await invoke('copy_planner_item', { ...placement, agentAvatarKey: 'kermit' })).structuredContent.data.item;
+  assert.equal(copied.agent_activity_avatar, `kermit/${changed}`);
+  const dismissed = await invoke('dismiss_task_agent_activity', { id: a.id });
+  assert.equal(dismissed.structuredContent.data.todo.agent_activity_avatar, null);
+  assert.equal(db.prepare('SELECT agent_activity_avatar_key FROM todos WHERE id=?').get(a.id).agent_activity_avatar_key, null);
+});
+
 test('sensitive permissions remain independent and writes-off does not disable authorized export', async t => {
   const fixture = await setup(t);
   links.enroll(fixture.alice.id, fixture.alice.identity, ['planner_read', 'export']);

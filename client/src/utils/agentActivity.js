@@ -23,3 +23,9 @@ export function formatAgentActivityLabel(timestamp, action, { dayAssigned = null
   const timeLabel = activityDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return `${actionLabel} · ${dateLabel} at ${timeLabel}`;
 }
+
+// Only render authenticated, same-origin planner images. Never an arbitrary URL.
+export function agentAvatarSource(reference) {
+  return typeof reference === 'string' && /^[a-z0-9][a-z0-9_-]{0,47}\/[a-f0-9]{16}$/.test(reference)
+    ? `/api/todos/agent-avatars/${reference}` : null;
+}

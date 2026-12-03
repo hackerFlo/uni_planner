@@ -1,7 +1,10 @@
 const { mutationControlSchema } = require('../../domain/schemas');
 const { z } = require('zod');
+const { avatarOperations } = require('../../services/operations');
+const { agentAvatarKeySchema } = require('../../services/agentAvatars');
 
 const descriptions = {
+  set_agent_activity_avatar: 'Register or update your current agent avatar. Choose one stable key per agent and pass that key with task creation, copies and moves. Submit a raw base64 PNG (max 16 KiB, 256×256), not a URL. Updating the same key changes all its existing badges. No undo. Cosmetic only.',
   create_task: 'Create an owned task and mark it as agent-created. It may already be completed and archived. Recurring tasks require a start date and expand only the current and next week.',
   update_task: 'Update task content only. Title, description, list and approximate-time edits change the entire recurring series, including completed history.',
   set_task_completed: 'Complete or reopen one occurrence. Completing archives it and stamps completion; reopening clears archive and completion timestamp.',
@@ -35,6 +38,9 @@ function inputSchema(name, operation) {
   if (name === 'update_task') return operation.schema.pick({ id: true, title: true, description: true, list_id: true, approx_time: true })
     .refine(input => ['title', 'description', 'list_id', 'approx_time'].some(field => input[field] !== undefined));
   if (name === 'delete_task') return operation.schema.safeExtend({ scope: z.enum(['single', 'all']) });
+  if (avatarOperations.has(name)) return operation.schema.safeExtend({
+    agentAvatarKey: agentAvatarKeySchema.optional().describe('Stable key you registered with set_agent_activity_avatar. Omit for the default badge.'),
+  });
   return operation.schema;
 }
 

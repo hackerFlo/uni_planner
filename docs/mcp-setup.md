@@ -118,3 +118,30 @@ Read the planner version from a fresh result before editing. Supply that exact `
 Task reads default to stored data. Explicit materialization and daily-quote selection need planner write consent and enabled writes; holiday-cache refresh is public reference maintenance. Profile preference edits require an explicit owned profile ID. Test notification sends use the stored recipient, permit three attempts/hour and track pending/sent/failed/unknown delivery. They are not exactly-once email delivery. An unknown result must not be retried under a new key; a retained retry key never resends. Exports are frozen up to 5 MiB, limited to two live artifacts/account, expire after ten minutes, and use chunks of up to 48 KiB before base64 encoding. Check the complete SHA-256 checksum; exported backup data includes the saved notification email in plaintext.
 
 Ordinary request bodies are limited to 32 KiB, with a 1 MiB JSON-envelope allowance only for CSV import. Pages default to 50 records and accept at most 100; tool results are limited to 256 KiB. Explicit task/search/week materialization checks the full result envelope before transaction commit: an oversized-result error rolls back recurrence generation, expired-task deletion and revision, allowing a smaller-page retry. Limits additionally apply to IP/account requests, mutations and bulk work; see the [security record](mcp-security.md). The fifteen-second response deadline is not transaction cancellation. After an uncertain write result, follow the retry contract rather than assuming the edit did not commit.
+
+
+## Per-agent activity avatars
+
+After deployment and refreshing MCP tools, a write-enabled agent can call
+`set_agent_activity_avatar` with `agentAvatarKey`, `pngBase64`, and the usual
+`expectedVersion` and `idempotencyKey`. Use a stable, different key for every
+agent on the same planner account: 1–48 lowercase ASCII letters, digits,
+underscores or hyphens, beginning with a letter or digit. The image must be a
+static PNG, at most 256×256 and 16 KiB, encoded as raw base64. URLs, OAuth
+tokens, and private asset links are not accepted. The key is cosmetic, not
+evidence of an authenticated agent identity.
+
+When the client can access its own avatar, sync it on first use and again
+when it changes, reusing the same key. Pass `agentAvatarKey` to
+`create_task`, `copy_planner_item`, or `move_planner_item`. An avatar update
+changes previous badges for that key without rewriting the tasks. Use the
+returned current planner version for the next write. An agent without avatar
+access, or a client that does not supply a key, uses the existing device
+badge preference. MCP does not provide a universal client avatar or a push
+event when the client changes it; clients opt into the sync explicitly.
+
+Images remain owner-scoped and the UI loads only cookie-authenticated,
+same-origin PNGs. The profile storage is bounded to 32 keys per account.
+Portable backups retain the existing activity markers but omit avatar
+profiles and attribution keys; restored markers use the normal fallback.
+This does not broaden task, exam, deletion, or other write permissions.

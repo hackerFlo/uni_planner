@@ -383,6 +383,23 @@ const activityColumns = db.prepare('PRAGMA table_info(todos)').all().map(column 
 if (!activityColumns.includes('agent_activity_at')) db.exec('ALTER TABLE todos ADD COLUMN agent_activity_at TEXT');
 if (!activityColumns.includes('agent_activity_action')) db.exec("ALTER TABLE todos ADD COLUMN agent_activity_action TEXT CHECK(agent_activity_action IN ('created','moved') OR agent_activity_action IS NULL)");
 
+if (!activityColumns.includes('agent_activity_avatar_key')) db.exec('ALTER TABLE todos ADD COLUMN agent_activity_avatar_key TEXT');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS agent_avatars (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    avatar_key TEXT NOT NULL,
+    version TEXT NOT NULL,
+    png BLOB NOT NULL,
+    PRIMARY KEY (user_id, avatar_key)
+  );
+  CREATE TRIGGER IF NOT EXISTS clear_todo_agent_avatar
+  AFTER UPDATE OF agent_activity_action ON todos
+  WHEN NEW.agent_activity_action IS NULL AND NEW.agent_activity_avatar_key IS NOT NULL
+  BEGIN
+    UPDATE todos SET agent_activity_avatar_key=NULL WHERE id=NEW.id;
+  END;
+`);
+
 // The shared agent sub-account (one per owner). The agent signs in with its own
 // credentials but works on the OWNER's planner, so its sessions are filed under
 // the owner's user_id with agent_account_id set.

@@ -4,6 +4,7 @@ const requireAuth = require('../middleware/auth');
 const { requestContext } = require('../domain/actor');
 const domainError = require('../middleware/domainError');
 const { createTodoService } = require('../services/todos');
+const { readAgentAvatar } = require('../services/agentAvatars');
 const service = createTodoService(db);
 const operations = require('../services/operations').createOperations(db);
 const maintenance = require('../domain/mutation').createMutationService(db);
@@ -20,6 +21,12 @@ function read(req, options) {
   return { ...result.data, version: result.version };
 }
 router.get('/', (req, res) => res.json(read(req, { materialize: true })));
+router.get('/agent-avatars/:key/:version', (req, res) => {
+  const image = readAgentAvatar(db, req.user.id, req.params.key, req.params.version);
+  res.set('Cache-Control', 'private, no-store');
+  if (!image) return res.sendStatus(404);
+  res.set('X-Content-Type-Options', 'nosniff').type('png').send(image);
+});
 router.get('/archived', (req, res) => res.json(read(req, { status: 'archived' })));
 router.get('/completed', (req, res) => res.json(read(req, {
   status: 'completed', filters: { from: req.query.from, to: req.query.to },

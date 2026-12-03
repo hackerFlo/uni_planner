@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatAgentActivityLabel } from './agentActivity.js';
+import { agentAvatarSource, formatAgentActivityLabel } from './agentActivity.js';
 
 test('formatAgentActivityLabel uses Today for the local calendar day', () => {
   const now = new Date(2026, 8, 30, 16, 0);
@@ -30,4 +30,12 @@ test('formatAgentActivityLabel identifies an AI unassignment', () => {
   const now = new Date(2026, 8, 30, 12, 0);
   const timestamp = new Date(2026, 8, 30, 8, 7).toISOString();
   assert.equal(formatAgentActivityLabel(timestamp, 'moved', { now }), 'Unassigned by AI · Today at 08:07');
+});
+
+test('avatar markers only use versioned same-origin planner images', () => {
+  assert.equal(agentAvatarSource('kermit/0123456789abcdef'), '/api/todos/agent-avatars/kermit/0123456789abcdef');
+  for (const value of [null, '../x/0123456789abcdef', 'https://example.com/icon.png', 'data:image/png;base64,abc',
+    'kermit/0123', 'kermit/0123456789abcdef?x=1', 'kermit/0123456789abcdef\n']) {
+    assert.equal(agentAvatarSource(value), null);
+  }
 });

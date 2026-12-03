@@ -31,9 +31,12 @@ const todoReorderSchema = z.strictObject({ items: z.array(z.strictObject({ id: i
 const TODO_SELECT = `SELECT t.id,t.user_id,t.list_id,t.title,t.description,t.completed,t.archived,
   t.day_assigned,t.created_at,t.updated_at,t.planner_order,t.approx_time,t.completed_at,t.recurrence_parent_id,
   t.agent_activity_at,t.agent_activity_action,
+  a.avatar_key || '/' || a.version AS agent_activity_avatar,
   COALESCE(t.recurrence_interval_days,p.recurrence_interval_days) AS recurrence_interval_days,
   COALESCE(t.recurrence_pattern,p.recurrence_pattern) AS recurrence_pattern
-  FROM todos t LEFT JOIN todos p ON p.id=t.recurrence_parent_id AND p.user_id=t.user_id`;
+  FROM todos t LEFT JOIN todos p ON p.id=t.recurrence_parent_id AND p.user_id=t.user_id
+  LEFT JOIN agent_avatars a ON a.user_id=t.user_id AND a.avatar_key=t.agent_activity_avatar_key
+    AND t.agent_activity_action IS NOT NULL`;
 const invalid = message => { throw new DomainError('VALIDATION_ERROR', message); };
 const nowIso = () => new Date().toISOString();
 
@@ -132,14 +135,15 @@ function createTodo(db, recurrence, context, input) {
   return db.transaction(() => {
     const { lastInsertRowid: id } = db.prepare(`INSERT INTO todos(user_id,list_id,title,description,day_assigned,
       approx_time,recurrence_interval_days,recurrence_pattern,completed,archived,completed_at,
-      agent_activity_at,agent_activity_action) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      agent_activity_at,agent_activity_action,agent_activity_avatar_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(userId, args.list_id, args.title, description, args.day_assigned ?? null,
         args.approx_time || null, rule.interval, rule.pattern, Number(args.completed), Number(args.completed), args.completed ? nowIso() : null,
-        isAgentActor(context.actor) ? nowIso() : null, isAgentActor(context.actor) ? 'created' : null);
+        isAgentActor(context.actor) ? nowIso() : null, isAgentActor(context.actor) ? 'created' : null,
+        isAgentActor(context.actor) ? context.agentAvatarKey ?? null : null);
     if (args.day_assigned && !args.completed) createPlannerService(db).move(context, { item: { kind: 'task', id }, day: args.day_assigned, index: Number.MAX_SAFE_INTEGER });
     if (rule.recurring) recurrence.materializeForTemplate(id, timezone(db, userId), userId);
-    if (rule.recurring && isAgentActor(context.actor)) db.prepare(`UPDATE todos SET agent_activity_at=?,agent_activity_action='created'
-      WHERE user_id=? AND recurrence_parent_id=?`).run(nowIso(), userId, id);
+    if (rule.recurring && isAgentActor(context.actor)) db.prepare(`UPDATE todos SET agent_activity_at=?,agent_activity_action='created',agent_activity_avatar_key=?
+      WHERE user_id=? AND recurrence_parent_id=?`).run(nowIso(), context.agentAvatarKey ?? null, userId, id);
     return { todo: ownedTodo(db, userId, id), materialized: children(db, userId, id) };
   })();
 }
@@ -235,7 +239,7 @@ function updateTodo(db, recurrence, context, input) {
       Object.assign(instanceUpdates, { agent_activity_at: null, agent_activity_action: null });
     }
     if (isAgentActor(context.actor) && args.day_assigned !== undefined && args.day_assigned !== existing.day_assigned) {
-      Object.assign(instanceUpdates, { agent_activity_at: nowIso(), agent_activity_action: 'moved' });
+      Object.assign(instanceUpdates, { agent_activity_at: nowIso(), agent_activity_action: 'moved', agent_activity_avatar_key: context.agentAvatarKey ?? null });
     }
     writePatch(db, userId, existing.recurrence_parent_id ?? existing.id, seriesUpdates, recurring);
     writePatch(db, userId, existing.id, instanceUpdates);

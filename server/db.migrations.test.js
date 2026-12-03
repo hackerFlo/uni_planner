@@ -152,7 +152,8 @@ test.describe('migrating a day-name-era database', () => {
   test('adds activity columns idempotently on later boots', () => {
     const reopened = migrateAndInspect(DAY_NAME_ERA.dbPath);
     assert.deepEqual(reopened.cols.filter(column => column.startsWith('agent_activity_')),
-      ['agent_activity_at', 'agent_activity_action']);
+      ['agent_activity_at', 'agent_activity_action', 'agent_activity_avatar_key']);
+    assert.equal(reopened.todos[0].agent_activity_avatar_key, null);
     assert.deepEqual(reopened.todos, migrated.todos);
   });
 

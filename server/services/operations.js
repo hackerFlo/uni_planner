@@ -6,6 +6,7 @@ const { DomainError } = require('../domain/errors');
 const { createListService, listSchemas } = require('./lists');
 const { createDayNoteService, dayNoteSchemas } = require('./dayNotes');
 const { createExamService, examSchemas } = require('./exams');
+const { avatarRegistrationSchema, agentAvatarKeySchema, setAgentAvatar, requireAgentAvatar } = require('./agentAvatars');
 const { createUndoService } = require('./undo');
 const { createTodoService, todoCreateSchema, todoUpdateSchema, todoRemoveSchema } = require('./todos');
 const { createPlannerService, plannerSchemas } = require('./planner');
@@ -41,6 +42,8 @@ function focusedTaskDefinitions(todos) {
   };
 }
 
+const avatarOperations = new Set(['create_task', 'move_planner_item', 'copy_planner_item']);
+
 function definitions(db, options) {
   const lists = createListService(db);
   const notes = createDayNoteService(db);
@@ -50,6 +53,8 @@ function definitions(db, options) {
   return {
     ...peripheralDefinitions(db, options),
     ...focusedTaskDefinitions(todos),
+    set_agent_activity_avatar: { schema: avatarRegistrationSchema, noUndo: true,
+      action: (ctx, args) => setAgentAvatar(db, ctx, args) },
     create_list: { schema: listSchemas.create, tables: ['lists'], action: (ctx, args) => ({ list: lists.create(ctx, args) }) },
     update_list: { schema: listSchemas.update, tables: ['lists'], action: (ctx, args) => ({ list: lists.update(ctx, args) }) },
     reorder_lists: { schema: listSchemas.reorder, tables: ['lists'], action: lists.reorder },
@@ -78,9 +83,14 @@ function createOperations(db, options = {}) {
   function execute(context, name, args, controls) {
     const operation = registry[name];
     if (!operation || !Object.hasOwn(registry, name)) throw new DomainError('NOT_FOUND', 'Unknown operation', 404);
-    const input = parse(operation.schema, args);
+    const withAvatar = context.actor === 'mcp' && avatarOperations.has(name);
+    const input = parse(withAvatar ? operation.schema.safeExtend({ agentAvatarKey: agentAvatarKeySchema.optional() }) : operation.schema, args);
+    const { agentAvatarKey, ...remainder } = input;
+    const attributed = withAvatar && agentAvatarKey !== undefined;
     return mutations.run(context, name, input, controls, () => {
-      if (!operation.noUndo) return journal.capture(context, operation.tables, () => operation.action(context, input));
+      if (attributed) requireAgentAvatar(db, context, agentAvatarKey);
+      if (!operation.noUndo) return journal.capture(context, operation.tables, () =>
+        operation.action(attributed ? { ...context, agentAvatarKey } : context, attributed ? remainder : input));
       const before = db.prepare('SELECT revision FROM planner_versions WHERE user_id=?').get(context.userId).revision;
       const data = operation.action(context, input);
       const after = db.prepare('SELECT revision FROM planner_versions WHERE user_id=?').get(context.userId).revision;
@@ -90,4 +100,4 @@ function createOperations(db, options = {}) {
   return { execute, version: mutations.version, undo: undo.undo, definitions: registry };
 }
 
-module.exports = { createOperations };
+module.exports = { createOperations, avatarOperations };
