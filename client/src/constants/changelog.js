@@ -17,8 +17,14 @@ export const CHANGELOG = [
       {
         icon: 'purple',
         name: 'Each agent shows its own face',
-        desc: 'Tasks an agent created or moved can now show that agent's own picture in the activity marker, so you can tell your agents apart at a glance. Agents without a picture keep the usual marker.',
+        desc: "Tasks an agent created or moved can now show that agent's own picture in the activity marker, so you can tell your agents apart at a glance. Agents without a picture keep the usual marker.",
         svgPath: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
+      },
+      {
+        icon: 'green',
+        name: 'Security updates',
+        desc: 'Updated underlying libraries to close newly published security issues.',
+        svgPath: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
       },
     ],
   },
