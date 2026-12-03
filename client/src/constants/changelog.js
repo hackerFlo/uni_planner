@@ -4,11 +4,24 @@
 // This way every Watchtower deploy maps to exactly one version.
 // Versioning: X.Y — increment Y for regular updates, bump X (reset Y to 0) for big releases.
 // Add a new entry to CHANGELOG (newest first) on first push of a window; append to top entry otherwise.
-export const CURRENT_VERSION = '6.3';
+export const CURRENT_VERSION = '6.4';
 
 // icon: 'purple' | 'green' | 'amber' | 'blue' | 'rose'
 // Each feature needs: icon, name, desc, and a 24×24 SVG path string (stroke icons).
 export const CHANGELOG = [
+  {
+    version: '6.4',
+    date: '2026-12-03',
+    title: 'Agent avatars',
+    features: [
+      {
+        icon: 'purple',
+        name: 'Each agent shows its own face',
+        desc: 'Tasks an agent created or moved can now show that agent's own picture in the activity marker, so you can tell your agents apart at a glance. Agents without a picture keep the usual marker.',
+        svgPath: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
+      },
+    ],
+  },
   {
     version: '6.3',
     date: '2026-11-25',

@@ -384,6 +384,9 @@ if (!activityColumns.includes('agent_activity_at')) db.exec('ALTER TABLE todos A
 if (!activityColumns.includes('agent_activity_action')) db.exec("ALTER TABLE todos ADD COLUMN agent_activity_action TEXT CHECK(agent_activity_action IN ('created','moved') OR agent_activity_action IS NULL)");
 
 if (!activityColumns.includes('agent_activity_avatar_key')) db.exec('ALTER TABLE todos ADD COLUMN agent_activity_avatar_key TEXT');
+// AR-15 exception: agent avatars are cosmetic attribution, not user content,
+// and are deliberately left out of portable backups (restored markers fall back
+// to the default badge).
 db.exec(`
   CREATE TABLE IF NOT EXISTS agent_avatars (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

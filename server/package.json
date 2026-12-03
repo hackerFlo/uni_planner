@@ -1,6 +1,6 @@
 {
   "name": "uni-planner-server",
-  "version": "6.3",
+  "version": "6.4",
   "private": true,
   "scripts": {
     "dev": "node --watch index.js",
